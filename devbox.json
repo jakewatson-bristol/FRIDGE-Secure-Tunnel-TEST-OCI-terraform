@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.15.1/.schema/devbox.schema.json",
+  "packages": [
+    "opentofu@latest",
+    "kubectl@latest",
+    "oci-cli@latest",
+    "kubernetes-helm@latest",
+    "cilium-cli@latest",
+    "hubble@latest",
+    "git@latest"
+  ],
+  "shell": {
+    "init_hook": [
+      "echo 'Welcome to devbox!' > /dev/null"
+    ],
+    "scripts": {
+      "completions": [
+        "echo 'for file in .devbox/nix/profile/default/share/zsh/site-functions/*; do source $file; done'"
+      ]
+    }
+  }
+}
