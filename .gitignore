@@ -1,0 +1,24 @@
+# Terraform/OpenTofu state, plans, and cache
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.*
+**/plan.out
+**/plan.json
+
+# Ignore real tfvars, but NOT example files
+**/*.tfvars
+!**/*.tfvars.example
+
+# Kubeconfig files (cluster credentials)
+**/kubeconfig
+
+# Devbox/Nix artifacts (handled by .devbox/.gitignore)
+devbox.lock
+
+# OS/Editor files
+.DS_Store
+*.swp
+*.swo
+*.bak
+*.tmp
