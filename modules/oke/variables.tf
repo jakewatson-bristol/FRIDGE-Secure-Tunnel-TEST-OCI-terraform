@@ -24,11 +24,33 @@ variable "node_image_id" {
   default = null
 }
 
+// Optional: Customer Managed Key for node pool PV encryption
+variable "nodepool_kms_key_id" {
+  type    = string
+  default = null
+  description = "OCID of the KMS key to encrypt node boot/data volumes. Leave null to use Oracle-managed keys."
+}
+
+// Optional: Enable in-transit encryption for PV paravirtualized attachment
+variable "enable_pv_encryption_in_transit" {
+  type        = bool
+  default     = false
+  description = "Enable in-transit encryption for the data volume's paravirtualized attachment."
+}
+
 // OKE cluster types: "BASIC_CLUSTER" or "ENHANCED_CLUSTER"
 variable "cluster_type" {
   type        = string
   default     = "BASIC_CLUSTER"
   description = "OKE cluster type. BASIC_CLUSTER uses FLANNEL_OVERLAY; ENHANCED_CLUSTER uses OCI_VCN_IP_NATIVE."
+}
+
+// Optional: if you plan to remove cluster add-ons, Enhanced clusters are required by OKE.
+// When non-empty, the module will automatically upgrade the cluster type to ENHANCED_CLUSTER.
+variable "cluster_addons_to_remove" {
+  type        = list(string)
+  default     = []
+  description = "List of default OKE cluster add-ons to remove post-provisioning. Non-empty list will force ENHANCED_CLUSTER."
 }
 
 // Optional pod networking parameters for ENHANCED clusters (OCI VCN IP Native)

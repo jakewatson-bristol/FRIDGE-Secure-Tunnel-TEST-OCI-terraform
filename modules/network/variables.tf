@@ -14,6 +14,11 @@ variable "lb_cidr" {
   default = null
 }
 
+variable "lb_is_public" {
+  type    = bool
+  default = true
+}
+
 variable "bastion_cidr" {
   type    = string
   default = null

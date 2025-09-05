@@ -15,10 +15,22 @@ variable "node_ocpus"      { type = number }
 variable "node_memory_gbs" { type = number }
 variable "node_count"      { type = number }
 variable "ssh_public_key"  { type = string }
+variable "enable_pv_encryption_in_transit" {
+  type    = bool
+  default = false
+}
+variable "nodepool_kms_key_id" {
+  type    = string
+  default = null
+}
 
 variable "node_image_id" {
   type    = string
   default = null
+}
+variable "cluster_addons_to_remove" {
+  type    = list(string)
+  default = []
 }
 
 module "network" {
@@ -51,6 +63,9 @@ module "oke" {
   worker_subnet_id     = module.network.worker_subnet_id
   ssh_public_key       = var.ssh_public_key
   node_image_id        = var.node_image_id
+  nodepool_kms_key_id  = var.nodepool_kms_key_id
+  enable_pv_encryption_in_transit = var.enable_pv_encryption_in_transit
+  cluster_addons_to_remove = var.cluster_addons_to_remove
 }
 
 output "cluster_id"   { value = module.oke.cluster_id }

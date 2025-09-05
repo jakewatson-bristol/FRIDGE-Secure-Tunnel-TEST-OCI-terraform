@@ -8,6 +8,11 @@ data "oci_containerengine_node_pool_option" "opts" {
   compartment_id      = var.compartment_ocid
 }
 
+// Discover current cluster add-ons
+data "oci_containerengine_addons" "addons" {
+  cluster_id = oci_containerengine_cluster.cluster.id
+}
+
 locals {
   version_full        = replace(var.kubernetes_version, "v", "")
   version_parts       = split(".", local.version_full)
@@ -31,12 +36,18 @@ locals {
       && (local.is_gpu_shape ? length(regexall("gpu", lower(s.source_name))) > 0 : length(regexall("gpu", lower(s.source_name))) == 0)
   ]
 
-  default_image_id  = length(local.matched_sources) > 0 ? local.matched_sources[0].image_id : (length(local.image_sources) > 0 ? local.image_sources[0].image_id : null)
-  selected_image_id = var.node_image_id != null ? var.node_image_id : local.default_image_id
+  // Only use a node image that matches the requested K8s version; otherwise, omit and let OCI select a compatible default
+  selected_image_id = var.node_image_id != null ? var.node_image_id : (length(local.matched_sources) > 0 ? local.matched_sources[0].image_id : null)
 
-  is_enhanced = var.cluster_type == "ENHANCED_CLUSTER"
+  // If cluster_addons_to_remove is non-empty or pod_subnet_ids is provided, force ENHANCED_CLUSTER
+  effective_cluster_type = (length(var.cluster_addons_to_remove) > 0 || (var.pod_subnet_ids != null && length(var.pod_subnet_ids) > 0)) ? "ENHANCED_CLUSTER" : var.cluster_type
+  is_enhanced = local.effective_cluster_type == "ENHANCED_CLUSTER"
   // If ENHANCED and caller didn't provide pod_subnet_ids, default to worker subnet
   effective_pod_subnet_ids = local.is_enhanced ? (var.pod_subnet_ids != null && length(var.pod_subnet_ids) > 0 ? var.pod_subnet_ids : [var.worker_subnet_id]) : null
+
+  requested_addons          = toset(var.cluster_addons_to_remove)
+  existing_addon_names      = toset([for a in data.oci_containerengine_addons.addons.addons : a.addon_name])
+  requested_existing_addons = tolist(setintersection(local.requested_addons, local.existing_addon_names))
 }
 
 resource "oci_containerengine_cluster" "cluster" {
@@ -44,17 +55,15 @@ resource "oci_containerengine_cluster" "cluster" {
   name                = var.name
   kubernetes_version  = var.kubernetes_version
   vcn_id              = var.vcn_id
-  type                = var.cluster_type
-
-  // Ensure cluster CNI matches the selected cluster_type
-  cluster_pod_network_options {
-    cni_type = var.cluster_type == "ENHANCED_CLUSTER" ? "OCI_VCN_IP_NATIVE" : "FLANNEL_OVERLAY"
-  }
-
+  type                = local.effective_cluster_type
 
   endpoint_config {
     is_public_ip_enabled = var.is_endpoint_public
     subnet_id            = var.endpoint_subnet_id
+  }
+
+  cluster_pod_network_options {
+    cni_type          = "OCI_VCN_IP_NATIVE"
   }
 
   options {
@@ -62,6 +71,9 @@ resource "oci_containerengine_cluster" "cluster" {
   }
 }
 
+data "oci_containerengine_cluster_kube_config" "kubeconfig" {
+  cluster_id = oci_containerengine_cluster.cluster.id
+}
 
 resource "oci_containerengine_node_pool" "np" {
   compartment_id     = var.compartment_ocid
@@ -70,6 +82,13 @@ resource "oci_containerengine_node_pool" "np" {
   kubernetes_version = var.kubernetes_version
   node_shape         = var.node_shape
 
+  lifecycle {
+    ignore_changes = [
+      node_config_details[0].kms_key_id,
+      node_config_details[0].is_pv_encryption_in_transit_enabled,
+    ]
+  }
+
   node_shape_config {
     ocpus         = var.node_ocpus
     memory_in_gbs = var.node_memory_gbs
@@ -77,6 +96,8 @@ resource "oci_containerengine_node_pool" "np" {
 
   node_config_details {
     size = var.node_count
+    kms_key_id = var.nodepool_kms_key_id
+    is_pv_encryption_in_transit_enabled = var.enable_pv_encryption_in_transit
     
     // For ENHANCED clusters, include pod network options; default pod subnet to worker subnet if not provided
     dynamic "node_pool_pod_network_option_details" {
@@ -104,4 +125,17 @@ resource "oci_containerengine_node_pool" "np" {
   }
 
   ssh_public_key = var.ssh_public_key
+}
+
+// Manage cluster add-ons: for each requested addon, ensure the addon is absent by not installing it and enabling resource removal on delete
+resource "oci_containerengine_addon" "removed" {
+  count                            = length(var.cluster_addons_to_remove)
+  addon_name                       = var.cluster_addons_to_remove[count.index]
+  cluster_id                       = oci_containerengine_cluster.cluster.id
+  remove_addon_resources_on_delete = true
+  override_existing                = false
+
+  lifecycle {
+    prevent_destroy = false
+  }
 }

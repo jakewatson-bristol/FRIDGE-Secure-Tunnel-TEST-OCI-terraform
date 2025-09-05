@@ -12,3 +12,8 @@ node_ocpus            = 2
 node_memory_gbs       = 16
 node_count            = 3
 ssh_public_key        = "ssh-ed25519 AAAA... your_key"
+
+# Optional: Use a customer-managed key for node pool volumes
+# nodepool_kms_key_id = "ocid1.key.oc1..aaaa..."
+# Enable in-transit encryption for PVs (paravirtualized attachment)
+# enable_pv_encryption_in_transit = false

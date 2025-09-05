@@ -6,7 +6,7 @@ resource "oci_core_vcn" "vcn" {
 }
 
 resource "oci_core_internet_gateway" "igw" {
-  count          = var.endpoint_is_public || var.bastion_cidr != null || var.lb_cidr != null ? 1 : 0
+  count          = var.endpoint_is_public || var.bastion_cidr != null || (var.lb_cidr != null && var.lb_is_public) ? 1 : 0
   compartment_id = var.compartment_ocid
   vcn_id         = oci_core_vcn.vcn.id
   enabled        = true
@@ -182,9 +182,9 @@ resource "oci_core_subnet" "lb" {
   vcn_id            = oci_core_vcn.vcn.id
   cidr_block        = var.lb_cidr
   display_name      = "sbn-lb"
-  prohibit_public_ip_on_vnic = false
-  route_table_id    = oci_core_route_table.rt_public[0].id
-  security_list_ids = [oci_core_security_list.sl_public[0].id]
+  prohibit_public_ip_on_vnic = !var.lb_is_public
+  route_table_id    = var.lb_is_public ? oci_core_route_table.rt_public[0].id : oci_core_route_table.rt_private.id
+  security_list_ids = var.lb_is_public ? [oci_core_security_list.sl_public[0].id] : [oci_core_security_list.sl_worker.id]
   dns_label         = "lb"
 }
 
